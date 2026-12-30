@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import mplcursors
 from matplotlib.animation import FuncAnimation
+from matplotlib.collections import LineCollection
 
 
 from backend.gtfs import load_gtfs
@@ -30,7 +31,7 @@ def get_colour(route):
 
 
 def draw_network(ax, data):
-    for operator in ("metro", "vline"):
+    for operator in ("vline", "metro"):
         print(f"Loading {operator} geometry...")
 
         # Associating shapes with route ID's
@@ -46,6 +47,10 @@ def draw_network(ax, data):
                 shape_routes.setdefault(shape_id, set()).add(route_id)
 
 
+        #Group lines by route colour
+        colour_segments = {}
+
+
         path = GTFS_DIR / operator / "shapes.txt"
 
 
@@ -58,55 +63,83 @@ def draw_network(ax, data):
             points = []
 
 
-            def draw_shape(shape_id, coordinates):
+            def save_shape(shape_id, coordinates):
                 if len(coordinates) < 2:
                     return
 
 
                 route_ids = shape_routes.get(shape_id, set())
+                used_colours = set()
 
 
                 for route_id in route_ids:
                     route = data[operator]["routes"].get(route_id)
 
 
-                    if route:
-                       colour = get_colour(route)
-                       x, y = zip(*coordinates)
+                    if not route:
+                        continue
 
 
-                       ax.plot(
-                            x, y,
-                            color=colour,
-                            linewidth=0.65 if operator == "metro" else 0.8,
-                            alpha=0.75,
-                            zorder=1,
-                            )
+                    if route.get("route_short_name") == "Replacement Bus":
+                        continue
 
 
-                for row in reader:
-                    shape_id = row["shape_id"]
+                    colour = get_colour(route)
 
 
-                    if shape_id != current_shape:
-                        if current_shape is not None:
-                            draw_shape(current_shape, points)
+                    # Don't draw same geometry twice
+                    if colour in used_colours:
+                        continue
+
+
+                    used_colours.add(colour)
+
+
+                    colour_segments.setdefault(colour, []).append(coordinates)        
 
 
 
-                        current_shape = shape_id
-                        points = []
+
+            for row in reader:
+                shape_id = row["shape_id"]
 
 
-                    longitude = float(row["shape_pt_lon"])
-                    latitude = float(row["shape_pt_lat"])
+                if shape_id != current_shape:
+                    if current_shape is not None:
+                        save_shape(current_shape, points)
 
 
-                    points.append((longitude * LON_SCALE, latitude))
+                    current_shape = shape_id
+                    points = []
 
 
-                if current_shape is not None:
-                    draw_shape(current_shape, points)
+                longitude = float(row["shape_pt_lon"])
+                latitude = float(row["shape_pt_lat"])
+
+
+                points.append((longitude * LON_SCALE, latitude))
+
+                
+            # Draw final shape
+            if current_shape is not None:
+                save_shape(current_shape, points)
+
+
+            #Drawing all segments in batches
+            for colour, segments in colour_segments.items():
+                collection = LineCollection(
+                        segments,
+                        colors=colour,
+                        linewidths=0.9 if operator == "metro" else 0.65,
+                        alpha=0.85 if operator == "metro" else 0.45,
+                        zorder=2 if operator == "metro" else 1,
+                        )
+
+
+                ax.add_collection(collection)
+
+
+                print(f"{operator}: {sum(len(s) for s in colour_segments.values())} " "segments loaded")
 
 
 
@@ -161,6 +194,9 @@ def draw_trains(ax, data):
             linewidths=0.5,
             zorder=5,
             )
+
+
+    scatter.train_info =train_info
         
 
     cursor = mplcursors.cursor(scatter, hover=True)
@@ -168,7 +204,7 @@ def draw_trains(ax, data):
         
     @cursor.connect("add")
     def on_hover(selection):
-        train = train_info[selection.index]
+        train = scatter.train_info[selection.index]
 
 
         selection.annotation.set_text(
@@ -208,6 +244,7 @@ def update_trains(scatter, data):
     x_positions = []
     y_positions = []
     colours = []
+    train_info = []
 
 
     for train in payload["trains"]:
@@ -224,8 +261,19 @@ def update_trains(scatter, data):
         colours.append(get_colour(route))
 
 
+        train_info.append({
+            "vehicle": train["vehicle_id"],
+            "operator": operator.upper(),
+            "route": route.get("route_long_name", "Unkown route"),
+            "destination": trip["trip_headsign"] if trip else "Unknown",
+            "status": train["status"],
+            "age": train["age_seconds"],
+            })
+            
+
     scatter.set_offsets(list(zip(x_positions, y_positions)))
     scatter.set_facecolors(colours)
+    scatter.train_info = train_info
 
 
     return scatter
@@ -239,11 +287,12 @@ def main():
     fig, ax = plt.subplots(figsize=(13, 13))
 
 
-    fig.patch.set_facecolor("#15151d")
-    ax.set_facecolor("#15151d")
+    fig.patch.set_alpha(0)
+    ax.patch.set_alpha(0)
 
 
     draw_network(ax, data)
+    print("Lines drawn:", len(ax.lines))
     scatter, cursor = draw_trains(ax, data)
 
 
@@ -257,6 +306,8 @@ def main():
 
 
     ax.set_aspect("equal")
+    ax.set_xlim(144.4 * LON_SCALE, 145.6 * LON_SCALE)
+    ax.set_ylim(-38.3, -37.4)
     ax.set_axis_off()
 
     
