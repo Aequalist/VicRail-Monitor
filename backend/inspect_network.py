@@ -8,9 +8,14 @@ import matplotlib.pyplot as plt
 import mplcursors
 from matplotlib.animation import FuncAnimation
 from matplotlib.collections import LineCollection
+from matplotlib.backends.qt_compat import QtCore
 
 
 from backend.gtfs import load_gtfs
+
+
+plt.rcParams["path.simplify"] = True
+plt.rcParams["path.simplify_threshold"] = 0.8
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -199,7 +204,10 @@ def draw_trains(ax, data):
     scatter.train_info =train_info
         
 
-    cursor = mplcursors.cursor(scatter, hover=True)
+    cursor = mplcursors.cursor(
+            scatter,
+            hover=mplcursors.HoverMode.Transient
+            )
 
         
     @cursor.connect("add")
@@ -284,11 +292,24 @@ def main():
     data = load_gtfs()
 
 
-    fig, ax = plt.subplots(figsize=(13, 13))
+    fig, ax = plt.subplots(figsize=(10, 10), dpi=80)
 
 
     fig.patch.set_alpha(0)
     ax.patch.set_alpha(0)
+
+
+    window = fig.canvas.manager.window
+
+
+    window.setAttribute(
+            QtCore.Qt.WidgetAttribute.WA_TranslucentBackground,
+            True
+            )
+
+
+    window.setStyleSheet("background: transparent;")
+    fig.canvas.setStyleSheet("background: transparent;")
 
 
     draw_network(ax, data)
@@ -310,8 +331,92 @@ def main():
     ax.set_ylim(-38.3, -37.4)
     ax.set_axis_off()
 
-    
 
+    default_xlim = ax.get_xlim()
+    default_ylim = ax.get_ylim()
+
+
+    pan = {"active": False, "start": None, "xlim": None, "ylim": None}
+
+
+    def on_scroll(event):
+        if event.inaxes != ax or event.xdata is None:
+            return
+
+
+        factor = 1 /1.2 if event.button == "up" else 1.2
+
+
+        xlim = ax.get_xlim()
+        ylim = ax.get_ylim()
+
+
+        x = event.xdata
+        y = event.ydata
+
+
+        ax.set_xlim(
+                x - (x - xlim[0]) * factor,
+                x + (xlim[1] - x) * factor
+                )
+
+
+        ax.set_ylim(
+                y - (y - ylim[0]) * factor,
+                y + (ylim[1] - y) * factor
+                )
+
+
+        fig.canvas.draw_idle()
+
+
+    def on_press(event):
+        if event.dblclick and event.button == 1:
+            ax.set_xlim(default_xlim)
+            ax.set_ylim(default_ylim)
+            fig.canvas.draw_idle()
+            return
+
+
+        if event.button == 1 and event.inaxes == ax and not event.dblclick:
+            pan["active"] = True
+            pan["start"] = (event.xdata, event.ydata)
+            pan["xlim"] = ax.get_xlim()
+            pan["ylim"] = ax.get_ylim()
+
+
+    def on_motion(event):
+        if not pan["active"] or event.inaxes != ax:
+            return
+
+
+        dx = event.xdata - pan["start"][0]
+        dy = event.ydata - pan["start"][1]
+
+
+        ax.set_xlim(
+                pan["xlim"][0] - dx,
+                pan["xlim"][1] -dx
+                )
+
+
+        ax.set_ylim(
+                pan["ylim"][0] - dy,
+                pan["ylim"][1] -dy
+                )
+
+
+    def on_release(event):
+        if event.button == 1:
+            pan["active"] = False
+
+
+    fig.canvas.mpl_connect("scroll_event", on_scroll)
+    fig.canvas.mpl_connect("button_press_event", on_press)
+    fig.canvas.mpl_connect("motion_notify_event", on_motion)
+    fig.canvas.mpl_connect("button_release_event", on_release)
+
+    
     plt.title(
             "Victorian Rail Network",
             color="white",
