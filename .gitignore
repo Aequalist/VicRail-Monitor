@@ -19,5 +19,4 @@ __pycache__/
 *.tmp
 
 #metro and vline folder contents
-data/gtfs/*
-!data/gtfs/**/
+data/gtfs/
