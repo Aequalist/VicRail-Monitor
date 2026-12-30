@@ -44,8 +44,8 @@ def main():
                         )
 
 
-                for operatorm, error in result.errors.items():
-                    loggin.error("%s feed: %s", operator, error)
+                for operator, error in result.errors.items():
+                    logging.error("%s feed: %s", operator, error)
 
 
             except Exception:

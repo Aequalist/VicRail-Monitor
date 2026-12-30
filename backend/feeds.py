@@ -20,7 +20,10 @@ def fetch_metro():
         }
         
     response = requests.get(METRO_URL, headers=headers, timeout=15)
-    response.raise_for_status()       
+    response.raise_for_status()
+    print("Metro HTTP:", response.status_code)
+    print("Metro content type:", response.headers.get("Content-Type"))
+    print("Metro raw response:", repr(response.content))
     return response.content
 
 

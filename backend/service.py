@@ -33,7 +33,7 @@ def get_all_trains() -> ServiceResult:
             feed = decode_feed(data)
             trains = extract_trains(feed, operator)
 
-
+            
             result.trains.extend(trains)
 
 
