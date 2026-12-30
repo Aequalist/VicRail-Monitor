@@ -110,18 +110,72 @@ PlasmoidItem {
                 }
 
                 Text {
-			text: root.dataAvailable ? root.trainData.train_count + " TRAINS DETECTED" : "WAITING FOR DATA..."
+			text: root.dataAvailable 
+			? root.trainData.train_count + " TRAINS DETECTED" 
+			: "WAITING FOR DATA..."
                     color: "#ffffff"
                     font.pixelSize: 18
                     font.bold: true
-                }
+	    }
+
+	    Text {
+		    text: root.dataAvailable
+		    ? "Metro: " + root.trainData.trains.filter(t => t.operator === "metro").length
+		    + " | V/Line: " + root.trainData.trains.filter(t => t.operator === "vline").length
+		    : "Metro: -- | V/Line: --"
+		    color: "#aaaabb"
+		    font.pixelSize: 11
+	    }
 
                 Text {
-                    text: "Waiting for live data..."
-                    color: "#888895"
+                    text: "Trains on network"
+		    color: "#d8d0e8"
+		    font.bold: true
                     font.pixelSize: 11
-                }
+	    }
+
+	    ListView {
+		    width: parent.width
+		    height: 100
+		    clip: true
+		    spacing: 5
+
+
+		    model: root.dataAvailable && root.trainData.trains
+		    ? root.trainData.trains
+		    : []
+
+		    delegate: Row {
+			    width: ListView.view.width
+			    spacing: 8
+
+
+			    Text {
+				    width: 65
+				    text: modelData.operator === "metro" ? "METRO"
+				     : "V/LINE"
+				     color: modelData.operator === "metro" ? "#80b8ff" : "#e0a0ff"
+				     font.pixelSize: 11
+			     }
+
+
+			     Text {
+				     width: 100
+				     text: modelData.vehicle_id
+				     color: "#ffffff"
+				     font.pixelSize: 11
+			     }
+
+
+			     Text {
+				     text: modelData.status.toUpperCase()
+				     color: modelData.status === "live" ? "#80d8a0" : "#e0b060"
+				     font.pixelSize: 10
+			     }
+		     }
+	     
             }
         }
     }
+}
 }
