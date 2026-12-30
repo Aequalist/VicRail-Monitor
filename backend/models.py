@@ -34,7 +34,7 @@ class Train:
             return True
 
 
-        return age > 60
+        return age > 120
 
 
     @property
