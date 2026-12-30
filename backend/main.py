@@ -4,6 +4,7 @@ import time
 
 from backend.service import get_all_trains
 from backend.output import write_output
+from backend.server import start_http_server
 
 
 REFRESH_INTERVAL = 15
@@ -21,6 +22,8 @@ logging.basicConfig(
 
 def main():
     logging.info("VicRail Monitor starting...")
+    server = start_http_server()
+    logging.info("Local data server running at http://127.0.0.1:8765")
 
 
     try:
@@ -59,6 +62,8 @@ def main():
 
     except KeyboardInterrupt:
         logging.info("VicRail Monitor clossing...")
+        server.shutdown()
+        server.server_close()
 
 
 

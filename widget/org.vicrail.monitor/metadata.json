@@ -1,0 +1,14 @@
+{
+	"KPlugin": {
+		"Id": "org.vicrail.monitor",
+		"Name": "VicRail Monitor",
+		"Description": "Live Victorian train monitoring",
+		"Version": "1.0",
+		"License": "MIT",
+		"Category": "System Information"
+	},
+	"KPackageStructure": "Plasma/Applet",
+	"X-Plasma-API-Minimum-Version": "6.0"
+}
+
+
