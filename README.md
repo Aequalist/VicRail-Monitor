@@ -16,3 +16,7 @@ A live desktop victorian railway monitoring widget for KDE Plasma
 - Python
 - KDE Plasma / QML
 - GTFS-Realtime
+
+
+Inspired by itsmevjnk
+https://www.etsy.com/au/listing/4421229071/victorian-train-tracker?etsrc=sdt
