@@ -3,10 +3,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-
-
 
 
 class TrainDataHandler(SimpleHTTPRequestHandler):
@@ -15,25 +12,18 @@ class TrainDataHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
 
-
         super().do_GET()
-
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-
-    
     def log_message(self, format, *args):
         pass
 
 
-
-
 def start_http_server():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-
 
     handler = partial(TrainDataHandler, directory=str(DATA_DIR))
 
@@ -41,8 +31,6 @@ def start_http_server():
 
     thread = Thread(target=server.serve_forever, daemon=True)
 
-
     thread.start()
-
 
     return server

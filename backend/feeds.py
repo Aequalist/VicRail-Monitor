@@ -1,7 +1,7 @@
 import os
+
 import requests
 from dotenv import load_dotenv
-
 
 load_dotenv()
 
@@ -13,12 +13,9 @@ METRO_URL = "https://api.opendata.transport.vic.gov.au/opendata/public-transport
 VLINE_URL = "https://api.opendata.transport.vic.gov.au/opendata/public-transport/gtfs/realtime/v1/vline/vehicle-positions"
 
 
-
 def fetch_metro():
-    headers = {
-            "KeyID": API_KEY
-        }
-        
+    headers = {"KeyID": API_KEY}
+
     response = requests.get(METRO_URL, headers=headers, timeout=15)
     response.raise_for_status()
     print("Metro HTTP:", response.status_code)
@@ -28,11 +25,9 @@ def fetch_metro():
 
 
 def fetch_vline():
-    headers = {
-            "KeyID": API_KEY
-        }
-        
-    response = requests.get(VLINE_URL, headers=headers, timeout=15) 
+    headers = {"KeyID": API_KEY}
+
+    response = requests.get(VLINE_URL, headers=headers, timeout=15)
     response.raise_for_status()
 
     return response.content
