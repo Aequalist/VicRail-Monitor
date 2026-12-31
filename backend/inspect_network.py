@@ -13,6 +13,8 @@ from matplotlib.collections import LineCollection
 
 from backend.gtfs import load_gtfs
 
+
+
 plt.rcParams["path.simplify"] = True
 plt.rcParams["path.simplify_threshold"] = 0.8
 
@@ -32,7 +34,7 @@ def get_colour(route):
 
 
 def get_cache_path(operator):
-    return CACHE_DIR / f"{operator}_shapes.plk"
+    return CACHE_DIR / f"{operator}_shapes.pkl"
 
 
 def draw_network(ax, data):
@@ -169,9 +171,9 @@ def draw_network(ax, data):
                 zorder=2 if operator == "metro" else 1,
             )
 
-        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
+            ax.add_collection(collection)
 
-        ax.add_collection(collection)
+        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
 
         total_segments = sum(len(s) for s in colour_segments.values())
 
@@ -298,15 +300,17 @@ def main():
 
     fig, ax = plt.subplots(figsize=(10, 10), dpi=80)
 
-    fig.patch.set_alpha(0)
-    ax.set_facecolor((0.08, 0.08, 0.09, 0.35))
+    fig.patch.set_facecolor("#222222")
+    fig.patch.set_alpha(1.0)
 
-    window = fig.canvas.manager.window
+    ax.set_facecolor("#222222")
+    ax.patch.set_alpha(1.0)
 
-    window.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    window = fig.canvas.manager.window 
 
-    window.setStyleSheet("background: transparent;")
-    fig.canvas.setStyleSheet("background: transparent;")
+    #window.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    #window.setStyleSheet("background: transparent;")
+    #fig.canvas.setStyleSheet("background: transparent;")
 
     start = perf_counter()
     draw_network(ax, data)
