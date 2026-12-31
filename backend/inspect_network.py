@@ -1,7 +1,9 @@
 import csv
 import json
 import math
+import pickle
 from pathlib import Path
+from time import perf_counter
 
 import matplotlib.pyplot as plt
 import mplcursors
@@ -17,6 +19,7 @@ plt.rcParams["path.simplify_threshold"] = 0.8
 
 ROOT = Path(__file__).resolve().parent.parent
 GTFS_DIR = ROOT / "data" / "gtfs"
+CACHE_DIR = ROOT / "data" / "cache"
 
 
 # Approximating logitude correction for Melb latitude
@@ -28,34 +31,67 @@ def get_colour(route):
     return f"#{colour}" if colour else "#888888"
 
 
+def get_cache_path(operator):
+    return CACHE_DIR / f"{operator}_shapes.plk"
+
+
 def draw_network(ax, data):
     for operator in ("vline", "metro"):
         print(f"Loading {operator} geometry...")
 
-        # Associating shapes with route ID's
-        shape_routes = {}
-
-        for trip in data[operator]["trips"].values():
-            shape_id = trip["shape_id"]
-            route_id = trip["route_id"]
-
-            if shape_id:
-                shape_routes.setdefault(shape_id, set()).add(route_id)
-
-        # Group lines by route colour
-        colour_segments = {}
-
         path = GTFS_DIR / operator / "shapes.txt"
+        cache_path = get_cache_path(operator)
 
-        # GTFS shapes grouped by shape_id
-        with path.open(encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file)
+        # Check if source GTFS files changed
+        source_files = [
+            path,
+            GTFS_DIR / operator / "routes.txt",
+            GTFS_DIR / operator / "trips.txt",
+        ]
+        source_signature = [
+            (file.stat().st_mtime_ns, file.stat().st_size) for file in source_files
+        ]
 
-            current_shape = None
-            points = []
+        # Load cached geometry if valid
+        start = perf_counter()
+
+        if cache_path.exists():
+            with cache_path.open("rb") as file:
+                cached = pickle.load(file)
+
+            if cached["signature"] == source_signature:
+                colour_segments = cached["colour_segments"]
+                print(f"{operator}: loaded geometry from cache")
+            else:
+                colour_segments = None
+        else:
+            colour_segments = None
+
+        print(f"{operator}: cache loading {perf_counter() - start:.2f}s")
+
+        # Rebuild geometry if cache missing or outdated
+        if colour_segments is None:
+            print(f"{operator}: building geometry cache...")
+
+            # Associating shapes with route ID's
+            shape_routes = {}
+
+            for trip in data[operator]["trips"].values():
+                shape_id = trip["shape_id"]
+                route_id = trip["route_id"]
+
+                if shape_id:
+                    shape_routes.setdefault(shape_id, set()).add(route_id)
+
+            # Group lines by route colour
+            colour_segments = {}
 
             def save_shape(
-                shape_id, coordinates, shape_routes, operator, colour_segments
+                shape_id,
+                coordinates,
+                shape_routes=shape_routes,
+                operator=operator,
+                colour_segments=colour_segments,
             ):
                 if len(coordinates) < 2:
                     return
@@ -79,56 +115,68 @@ def draw_network(ax, data):
                         continue
 
                     used_colours.add(colour)
-
                     colour_segments.setdefault(colour, []).append(coordinates)
 
-            for row in reader:
-                shape_id = row["shape_id"]
+            with path.open(encoding="utf-8-sig", newline="") as file:
+                reader = csv.DictReader(file)
 
-                if shape_id != current_shape:
-                    if current_shape is not None:
-                        save_shape(
-                            current_shape,
-                            points,
-                            shape_routes,
-                            operator,
-                            colour_segments,
-                        )
+                current_shape = None
+                points = []
 
-                    current_shape = shape_id
-                    points = []
+                for row in reader:
+                    shape_id = row["shape_id"]
 
-                longitude = float(row["shape_pt_lon"])
-                latitude = float(row["shape_pt_lat"])
+                    if shape_id != current_shape:
+                        if current_shape is not None:
+                            save_shape(current_shape, points)
 
-                points.append((longitude * LON_SCALE, latitude))
+                        current_shape = shape_id
+                        points = []
 
-            # Draw final shape
-            if current_shape is not None:
-                save_shape(
-                    current_shape,
-                    points,
-                    shape_routes,
-                    operator,
-                    colour_segments,
+                    longitude = float(row["shape_pt_lon"])
+                    latitude = float(row["shape_pt_lat"])
+
+                    points.append((longitude * LON_SCALE, latitude))
+
+                # Draw final shape
+                if current_shape is not None:
+                    save_shape(current_shape, points)
+
+            # Save processed geometry
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+            with cache_path.open("wb") as file:
+                pickle.dump(
+                    {"signature": source_signature, "colour_segments": colour_segments},
+                    file,
+                    protocol=pickle.HIGHEST_PROTOCOL,
                 )
 
-            # Drawing all segments in batches
-            for colour, segments in colour_segments.items():
-                collection = LineCollection(
-                    segments,
-                    colors=colour,
-                    linewidths=0.9 if operator == "metro" else 0.65,
-                    alpha=0.85 if operator == "metro" else 0.45,
-                    zorder=2 if operator == "metro" else 1,
-                )
+            print(f"{operator}: cache created")
 
-                ax.add_collection(collection)
+            print(f"{operator}: geometry ready in {perf_counter() - start:.2f}s")
 
-                print(
-                    f"{operator}: {sum(len(s) for s in colour_segments.values())} "
-                    "segments loaded"
-                )
+        # Draw geometry
+        start = perf_counter()
+
+        # Drawing all segments in batches
+        for colour, segments in colour_segments.items():
+            collection = LineCollection(
+                segments,
+                colors=colour,
+                linewidths=0.9 if operator == "metro" else 0.65,
+                alpha=0.85 if operator == "metro" else 0.45,
+                zorder=2 if operator == "metro" else 1,
+            )
+
+        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
+
+        ax.add_collection(collection)
+
+        total_segments = sum(len(s) for s in colour_segments.values())
+
+        print(f"{operator}: {total_segments} segments loaded")
+        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
 
 
 def draw_trains(ax, data):
@@ -244,12 +292,14 @@ def update_trains(scatter, data):
 
 def main():
     print("Loadning GTFS timetable data...")
+    start = perf_counter()
     data = load_gtfs()
+    print(f"GTFS loading: {perf_counter() - start:.2f}s")
 
     fig, ax = plt.subplots(figsize=(10, 10), dpi=80)
 
     fig.patch.set_alpha(0)
-    ax.patch.set_alpha(0)
+    ax.set_facecolor((0.08, 0.08, 0.09, 0.35))
 
     window = fig.canvas.manager.window
 
@@ -258,7 +308,13 @@ def main():
     window.setStyleSheet("background: transparent;")
     fig.canvas.setStyleSheet("background: transparent;")
 
+    start = perf_counter()
     draw_network(ax, data)
+    start = perf_counter()
+    fig.canvas.draw()
+    print(f"Canvas rendering: {perf_counter() - start:.2f}s")
+    print(f"Network drawing: {perf_counter() - start:.2f}s")
+
     scatter, _cursor = draw_trains(ax, data)
 
     _animation = FuncAnimation(

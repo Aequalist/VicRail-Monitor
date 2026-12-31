@@ -17,6 +17,8 @@ def fetch_metro():
     headers = {"KeyID": API_KEY}
 
     response = requests.get(METRO_URL, headers=headers, timeout=15)
+    print("Metro response headers:")
+    print(dict(response.headers))
     response.raise_for_status()
     print("Metro HTTP:", response.status_code)
     print("Metro content type:", response.headers.get("Content-Type"))

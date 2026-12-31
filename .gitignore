@@ -21,6 +21,8 @@ __pycache__/
 #metro and vline folder contents
 data/gtfs/
 
-
 # train data
 data/trains.json
+
+# Generated geometry cache
+data/cache/
