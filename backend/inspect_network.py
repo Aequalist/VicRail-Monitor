@@ -1,6 +1,5 @@
 import csv
 import json
-import math
 import pickle
 from pathlib import Path
 from time import perf_counter
@@ -8,15 +7,17 @@ from time import perf_counter
 import matplotlib.pyplot as plt
 import mplcursors
 from matplotlib.animation import FuncAnimation
-from matplotlib.backends.qt_compat import QtCore
 from matplotlib.collections import LineCollection
+from pyproj import Transformer
+from shapely.geometry import LineString
 
 from backend.gtfs import load_gtfs
-
-
+from backend.tiles import draw_tiles
 
 plt.rcParams["path.simplify"] = True
 plt.rcParams["path.simplify_threshold"] = 0.8
+
+SIMPLIFY_TOLERANCES = (80.0, 20.0, 2.0)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,8 +25,7 @@ GTFS_DIR = ROOT / "data" / "gtfs"
 CACHE_DIR = ROOT / "data" / "cache"
 
 
-# Approximating logitude correction for Melb latitude
-LON_SCALE = math.cos(math.radians(-37.8))
+TRANSFORMER = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
 
 
 def get_colour(route):
@@ -38,6 +38,8 @@ def get_cache_path(operator):
 
 
 def draw_network(ax, data):
+    collections = {tolerance: [] for tolerance in SIMPLIFY_TOLERANCES}
+
     for operator in ("vline", "metro"):
         print(f"Loading {operator} geometry...")
 
@@ -51,7 +53,8 @@ def draw_network(ax, data):
             GTFS_DIR / operator / "trips.txt",
         ]
         source_signature = [
-            (file.stat().st_mtime_ns, file.stat().st_size) for file in source_files
+            ("EPSG:3857", 3, SIMPLIFY_TOLERANCES),
+            *((file.stat().st_mtime_ns, file.stat().st_size) for file in source_files),
         ]
 
         # Load cached geometry if valid
@@ -86,7 +89,7 @@ def draw_network(ax, data):
                     shape_routes.setdefault(shape_id, set()).add(route_id)
 
             # Group lines by route colour
-            colour_segments = {}
+            colour_segments = {tolerance: {} for tolerance in SIMPLIFY_TOLERANCES}
 
             def save_shape(
                 shape_id,
@@ -117,7 +120,21 @@ def draw_network(ax, data):
                         continue
 
                     used_colours.add(colour)
-                    colour_segments.setdefault(colour, []).append(coordinates)
+
+                    for tolerance in SIMPLIFY_TOLERANCES:
+                        line = LineString(coordinates).simplify(
+                            tolerance,
+                            preserve_topology=False,
+                        )
+
+                        simplified = list(line.coords)
+
+                        if len(simplified) < 2:
+                            continue
+
+                        colour_segments[tolerance].setdefault(colour, []).append(
+                            simplified
+                        )
 
             with path.open(encoding="utf-8-sig", newline="") as file:
                 reader = csv.DictReader(file)
@@ -137,8 +154,8 @@ def draw_network(ax, data):
 
                     longitude = float(row["shape_pt_lon"])
                     latitude = float(row["shape_pt_lat"])
-
-                    points.append((longitude * LON_SCALE, latitude))
+                    x, y = TRANSFORMER.transform(longitude, latitude)
+                    points.append((x, y))
 
                 # Draw final shape
                 if current_shape is not None:
@@ -162,23 +179,42 @@ def draw_network(ax, data):
         start = perf_counter()
 
         # Drawing all segments in batches
-        for colour, segments in colour_segments.items():
-            collection = LineCollection(
-                segments,
-                colors=colour,
-                linewidths=0.9 if operator == "metro" else 0.65,
-                alpha=0.85 if operator == "metro" else 0.45,
-                zorder=2 if operator == "metro" else 1,
+        for tolerance, colour_groups in colour_segments.items():
+            total_segments = sum(
+                    len(segments)
+                    for segments in colour_groups.values()
             )
 
-            ax.add_collection(collection)
+            total_points = sum(
+                len(segment)
+                for segments in colour_groups.values()
+                for segment in segments
+            )
 
-        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
+            print(
+                f"{operator}: {tolerance}m | "
+                f"{total_points:,} points | "
+                f"{total_segments} segments"
+            )
 
-        total_segments = sum(len(s) for s in colour_segments.values())
+            for colour, segments in colour_groups.items():
+                collection = LineCollection(
+                    segments,
+                    colors=[colour],
+                    linewidths=1.5,
+                    zorder=3 if operator == "metro" else 2,
+                )
 
-        print(f"{operator}: {total_segments} segments loaded")
-        print(f"{operator}: rendering {perf_counter() - start:.2f}s")
+                collection.set_visible(tolerance == 20.0)
+
+                if operator == "metro":
+                    print(f"Metro colour: {colour}, segments: {len(segments)}")
+                ax.add_collection(collection)
+                collections[tolerance].append(collection)
+
+        print(f"{operator}: drawing setup {perf_counter() - start:.2f}s")
+
+    return collections
 
 
 def draw_trains(ax, data):
@@ -197,8 +233,9 @@ def draw_trains(ax, data):
         route_id = trip["route_id"] if trip else train["route_id"]
         route = data[operator]["routes"].get(route_id, {})
 
-        x_positions.append(train["longitude"] * LON_SCALE)
-        y_positions.append(train["latitude"])
+        x, y = TRANSFORMER.transform(train["longitude"], train["latitude"])
+        x_positions.append(x)
+        y_positions.append(y)
         colours.append(get_colour(route))
 
         train_info.append(
@@ -270,8 +307,9 @@ def update_trains(scatter, data):
         route_id = trip["route_id"] if trip else train["route_id"]
         route = data[operator]["routes"].get(route_id, {})
 
-        x_positions.append(train["longitude"] * LON_SCALE)
-        y_positions.append(train["latitude"])
+        x, y = TRANSFORMER.transform(train["longitude"], train["latitude"])
+        x_positions.append(x)
+        y_positions.append(y)
         colours.append(get_colour(route))
 
         train_info.append(
@@ -306,18 +344,17 @@ def main():
     ax.set_facecolor("#222222")
     ax.patch.set_alpha(1.0)
 
-    window = fig.canvas.manager.window 
+    # window = fig.canvas.manager.window
 
-    #window.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
-    #window.setStyleSheet("background: transparent;")
-    #fig.canvas.setStyleSheet("background: transparent;")
+    # window.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    # window.setStyleSheet("background: transparent;")
+    # fig.canvas.setStyleSheet("background: transparent;")
 
     start = perf_counter()
-    draw_network(ax, data)
+    network_collections = draw_network(ax, data)
+
     start = perf_counter()
     fig.canvas.draw()
-    print(f"Canvas rendering: {perf_counter() - start:.2f}s")
-    print(f"Network drawing: {perf_counter() - start:.2f}s")
 
     scatter, _cursor = draw_trains(ax, data)
 
@@ -330,21 +367,29 @@ def main():
     )
 
     ax.set_aspect("equal")
-    ax.set_xlim(144.4 * LON_SCALE, 145.6 * LON_SCALE)
-    ax.set_ylim(-38.3, -37.4)
+    x_min, y_min = TRANSFORMER.transform(144.4, -38.3)
+    x_max, y_max = TRANSFORMER.transform(145.6, -37.4)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
+    draw_tiles(ax, zoom=11)
     ax.set_axis_off()
 
     default_xlim = ax.get_xlim()
     default_ylim = ax.get_ylim()
 
-    pan = {"active": False, "start": None, "xlim": None, "ylim": None}
+    pan = {
+        "active": False,
+        "start": None,
+        "xlim": None,
+        "ylim": None,
+        "last_draw": 0,
+    }
 
     ax.format_coord = lambda x, y: ""
 
     def on_scroll(event):
         if event.inaxes != ax or event.xdata is None:
             return
-
         factor = 1 / 1.2 if event.button == "up" else 1.2
 
         xlim = ax.get_xlim()
@@ -353,9 +398,30 @@ def main():
         x = event.xdata
         y = event.ydata
 
-        ax.set_xlim(x - (x - xlim[0]) * factor, x + (xlim[1] - x) * factor)
+        ax.set_xlim(
+            x - (x - xlim[0]) * factor,
+            x + (xlim[1] - x) * factor,
+        )
 
-        ax.set_ylim(y - (y - ylim[0]) * factor, y + (ylim[1] - y) * factor)
+        ax.set_ylim(
+            y - (y - ylim[0]) * factor,
+            y + (ylim[1] - y) * factor,
+        )
+
+        viewport_width = xlim[1] - xlim[0]
+
+        if viewport_width > 250000:
+            target_tolerance = 80.0
+        elif viewport_width > 80000:
+            target_tolerance = 20.0
+        else:
+            target_tolerance = 2.0
+
+        for tolerance, items in network_collections.items():
+            visible = tolerance == target_tolerance
+
+            for collection in items:
+                collection.set_visible(visible)
 
         fig.canvas.draw_idle()
 
@@ -363,6 +429,13 @@ def main():
         if event.dblclick and event.button == 1:
             ax.set_xlim(default_xlim)
             ax.set_ylim(default_ylim)
+
+            for tolerance, items in network_collections.items():
+                visible = tolerance == 20.0
+
+                for collection in items:
+                    collection.set_visible(visible)
+
             fig.canvas.draw_idle()
             return
 
@@ -383,11 +456,16 @@ def main():
 
         ax.set_ylim(pan["ylim"][0] - dy, pan["ylim"][1] - dy)
 
-        fig.canvas.draw_idle()
+        now = perf_counter()
+
+        if now - pan["last_draw"] >= 1 / 30:
+            pan["last_draw"] = now
+            fig.canvas.draw_idle()
 
     def on_release(event):
         if event.button == 1:
             pan["active"] = False
+            fig.canvas.draw_idle()
 
     fig.canvas.mpl_connect("scroll_event", on_scroll)
     fig.canvas.mpl_connect("button_press_event", on_press)
