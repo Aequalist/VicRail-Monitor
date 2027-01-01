@@ -9,6 +9,8 @@ from email.utils import parsedate_to_datetime
 from io import BytesIO
 from PIL import Image
 
+
+
 ROOT = Path(__file__).resolve().parent.parent
 TILE_CACHE = ROOT / "data" / "cache" / "tiles"
 
@@ -34,9 +36,9 @@ def meters_to_tile(x, y, zoom):
 
     return tile_x, tile_y
 
-def get_visable_tiles(xlim, ylim, zoom):
-    min_x, max_y = meters_to_tile(xlim[0], ylim[1], zoom)
-    max_x, min_y = meters_to_tile(xlim[1], ylim[0], zoom)
+def get_visible_tiles(xlim, ylim, zoom):
+    min_x, min_y = meters_to_tile(xlim[0], ylim[1], zoom)
+    max_x, max_y = meters_to_tile(xlim[1], ylim[0], zoom)
 
     tiles = []
 
@@ -68,11 +70,11 @@ def get_tile(zoom, x, y):
     if metadata.get("last_modified"):
         headers["If-Modified-Since"] = metadata["last_modified"]
 
-    response = session.get(url, timeout=10)
+    response = session.get(url, headers=headers,  timeout=10)
 
     if response.status_code == 304:
         metadata["expires"] = get_expiry(response.headers)
-        metadata_path.write_text(json.dump(metadata))
+        metadata_path.write_text(json.dumps(metadata))
 
         with Image.open(tile_path) as image:
             return image.copy()
@@ -121,3 +123,60 @@ def tile_bounds(zoom, x, y):
     y_min = y_max - tile_span
 
     return x_min, x_max, y_min, y_max
+
+def draw_tiles(ax, zoom):
+    visible_tiles = get_visible_tiles(
+            ax.get_xlim(),
+            ax.get_ylim(),
+            zoom,
+            )
+
+    print("Viewport:", ax.get_xlim(), ax.get_ylim())
+    print("Visible tile coordinates:", visible_tiles)
+
+    if not visible_tiles:
+        return None
+
+    min_x = min(x for z, x, y in visible_tiles)
+    max_x = max(x for z, x, y in visible_tiles)
+    min_y = min(y for z, x, y in visible_tiles)
+    max_y = max(y for z, x, y in visible_tiles)
+
+    columns = max_x - min_x + 1
+    rows = max_y - min_y +1
+
+    print("Mosaic dimensions:", columns, "x", rows)
+
+    mosaic = Image.new(
+            "RGBA",
+            (columns * TILE_SIZE, rows * TILE_SIZE),
+            )
+    
+    for z, x, y in visible_tiles:
+        tile = get_tile(z, x, y)
+
+        mosaic.paste(
+                tile,
+                ((x - min_x) * TILE_SIZE, (y - min_y) * TILE_SIZE),
+                )
+
+    extent = (
+            tile_bounds(zoom, min_x, max_y)[0],
+            tile_bounds(zoom, max_x, min_y)[1],
+            tile_bounds(zoom, min_x, max_y)[2],
+            tile_bounds(zoom, min_x, min_y)[3],
+            )
+
+    image = ax.imshow(
+            mosaic,
+            extent=extent,
+            origin="upper",
+            zorder=0,
+            )
+
+    print(
+        f"Basemap: {columns}x{rows} tiles "
+        f"({len(visible_tiles)} total) at zoom {zoom}"
+        )
+
+    return image
