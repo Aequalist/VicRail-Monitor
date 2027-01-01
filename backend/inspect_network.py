@@ -1,6 +1,7 @@
 import csv
 import json
 import pickle
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter
 
@@ -12,7 +13,7 @@ from pyproj import Transformer
 from shapely.geometry import LineString
 
 from backend.gtfs import load_gtfs
-from backend.tiles import draw_tiles
+from backend.tiles import draw_tiles, load_tiles
 
 plt.rcParams["path.simplify"] = True
 plt.rcParams["path.simplify_threshold"] = 0.8
@@ -254,9 +255,9 @@ def draw_trains(ax, data):
         y_positions,
         c=colours,
         marker="o",
-        s=25,
+        s=38,
         edgecolors="white",
-        linewidths=0.5,
+        linewidths=0.8,
         zorder=5,
     )
 
@@ -371,7 +372,8 @@ def main():
     x_max, y_max = TRANSFORMER.transform(145.6, -37.4)
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_min, y_max)
-    draw_tiles(ax, zoom=11)
+    tile_style = "dark"
+    tile_image = draw_tiles(ax, zoom=11, style=tile_style)
     ax.set_axis_off()
 
     default_xlim = ax.get_xlim()
@@ -384,6 +386,102 @@ def main():
         "ylim": None,
         "last_draw": 0,
     }
+    
+    tile_executor = ThreadPoolExecutor(max_workers=1)
+    tile_future = None
+    tile_generation = 0
+    tile_request_generation = 0
+
+    def refresh_tiles():
+        nonlocal tile_future, tile_request_generation
+
+        if tile_future is not None:
+            tile_future.cancel()
+
+        tile_request_generation = tile_generation
+
+        xlim = ax.get_xlim()
+        ylim = ax.get_ylim()
+
+        viewport_width = xlim[1] - xlim[0]
+
+        if viewport_width > 500_000:
+            tile_zoom = 7
+        elif viewport_width > 200_000:
+            tile_zoom = 8
+        elif viewport_width > 80_000:
+            tile_zoom = 9
+        elif viewport_width > 30_000:
+            tile_zoom = 10
+        elif viewport_width > 15_000:
+            tile_zoom = 11
+        elif viewport_width > 8_000:
+            tile_zoom = 12
+        elif viewport_width > 5_000:
+            tile_zoom = 13
+        else:
+            tile_zoom = 14
+
+        print("Loading tiles for viewport:", xlim, ylim)
+
+        tile_future = tile_executor.submit(
+                load_tiles,
+                xlim,
+                ylim,
+                tile_zoom,
+                tile_style,
+        )
+
+        tile_poll_timer.start()
+
+    def check_tile_load():
+        nonlocal tile_future, tile_image
+
+        if tile_future is None or not tile_future.done():
+            return
+
+        future = tile_future
+        tile_future = None
+        tile_poll_timer.stop()
+
+        try:
+            result = future.result()
+        except Exception as error: # noqa: BLE001
+            print(f"Tile loading failed: {error}")
+            return
+
+        if result is None or tile_request_generation != tile_generation:
+            return
+
+        mosaic, extent = result
+        print(f"Tiles loaded: {mosaic.size[0]}x{mosaic.size[1]} pixels")
+
+        new_image = ax.imshow(
+                mosaic,
+                extent=extent,
+                origin="upper",
+                zorder=0,
+        )
+
+        if tile_image is not None:
+            tile_image.remove()
+
+        tile_image = new_image
+        print("Basemap update.")
+        fig.canvas.draw_idle()
+
+    tile_poll_timer = fig.canvas.new_timer(interval=100)
+    tile_poll_timer.add_callback(check_tile_load)
+
+    tile_timer = fig.canvas.new_timer(interval=300)
+    tile_timer.add_callback(refresh_tiles)
+
+    def schedule_tile_refresh():
+        nonlocal tile_generation
+
+        tile_generation += 1
+        tile_timer.stop()
+        tile_timer.start()
 
     ax.format_coord = lambda x, y: ""
 
@@ -394,6 +492,16 @@ def main():
 
         xlim = ax.get_xlim()
         ylim = ax.get_ylim()
+
+        current_width = xlim[1] - xlim[0]
+
+        min_width = 5_000
+        max_width = 800_000
+
+        factor = min(
+                max(factor, min_width / current_width),
+                max_width / current_width,
+        )
 
         x = event.xdata
         y = event.ydata
@@ -424,6 +532,7 @@ def main():
                 collection.set_visible(visible)
 
         fig.canvas.draw_idle()
+        schedule_tile_refresh()
 
     def on_press(event):
         if event.dblclick and event.button == 1:
@@ -437,28 +546,40 @@ def main():
                     collection.set_visible(visible)
 
             fig.canvas.draw_idle()
+            schedule_tile_refresh()
             return
 
         if event.button == 1 and event.inaxes == ax and not event.dblclick:
             pan["active"] = True
-            pan["start"] = (event.xdata, event.ydata)
+            pan["start"] = (event.x, event.y)
             pan["xlim"] = ax.get_xlim()
             pan["ylim"] = ax.get_ylim()
 
     def on_motion(event):
-        if not pan["active"] or event.inaxes != ax:
+        if not pan["active"] or event.x is None or event.y is None:
             return
 
-        dx = event.xdata - pan["start"][0]
-        dy = event.ydata - pan["start"][1]
+        dx = event.x - pan["start"][0]
+        dy = event.y - pan["start"][1]
 
-        ax.set_xlim(pan["xlim"][0] - dx, pan["xlim"][1] - dx)
+        bbox = ax.get_window_extent()
 
-        ax.set_ylim(pan["ylim"][0] - dy, pan["ylim"][1] - dy)
+        scale_x = (pan["xlim"][1] - pan["xlim"][0]) / bbox.width
+        scale_y = (pan["ylim"][1] - pan["ylim"][0]) / bbox.height
+
+        ax.set_xlim(
+                pan["xlim"][0] - dx * scale_x,
+                pan["xlim"][1] - dx * scale_x,
+        )
+
+        ax.set_ylim(
+                pan["ylim"][0] - dy * scale_y,
+                pan["ylim"][1] - dy * scale_y,
+        )
 
         now = perf_counter()
 
-        if now - pan["last_draw"] >= 1 / 30:
+        if now - pan["last_draw"] >= 1 / 60:
             pan["last_draw"] = now
             fig.canvas.draw_idle()
 
@@ -466,6 +587,7 @@ def main():
         if event.button == 1:
             pan["active"] = False
             fig.canvas.draw_idle()
+            schedule_tile_refresh()
 
     fig.canvas.mpl_connect("scroll_event", on_scroll)
     fig.canvas.mpl_connect("button_press_event", on_press)

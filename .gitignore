@@ -26,3 +26,8 @@ data/trains.json
 
 # Generated geometry cache
 data/cache/
+data/maps/
+
+#Local server
+vendor/
+frontend/node_modules/
