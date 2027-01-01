@@ -26,3 +26,4 @@ ruff                   0.17.8
 shiboken6              6.12.1
 tzdata                 2026.6
 urllib3                2.8.1
+pyproj                 3.8.0
