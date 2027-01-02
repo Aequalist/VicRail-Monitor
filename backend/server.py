@@ -4,15 +4,16 @@ from pathlib import Path
 from threading import Thread
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 class TrainDataHandler(SimpleHTTPRequestHandler):
-    def do_GET(self):
-        if self.path != "/trains.json":
-            self.send_error(404)
-            return
+    def translate_path(self, path):
+        if path.split("?", 1)[0] == "/trains.json":
+            self.directory = str(DATA_DIR)
+        else:
+            self.directory = str(FRONTEND_DIR)
 
-        super().do_GET()
+        return super().translate_path(path)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")

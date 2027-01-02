@@ -20,26 +20,98 @@
 </head>
 <body>
     <div id="map"></div>
-
-    <script src="./node_modules/maplibre-gl/dist/maplibre-gl.js"></script>
     <script>
+        fetch('./node_modules/maplibre-gl/dist/maplibre-gl.mjs')
+            .then(response => {
+                console.log('[Module test] HTTP:', response.status);
+                console.log('[Module test] Content-Type;', response.headers.get('content-type'));
+            })
+            .catch(error => console.error('[Module test] Failed:', error));
+    </script>
+    <script type="module">
+        window.addEventListener('error', event => {
+            console.error('[Browser error]', event.message, event.filename, event.lineno);
+        });
+        window.addEventListener('unhandledrejection', event => {
+            console.error('[Promise error]', event.reason);
+        });
+        import * as maplibregl from './node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+        console.log('[Checkpoint 1] MapLibre imported');
+        maplibregl.setWorkerUrl(
+            './node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'
+        );
+
         const map = new maplibregl.Map({
             container: 'map',
             style: {
                 version: 8,
-                sources: {},
-                layers: [
-                    {
-                        id: 'background',
-                        type: 'background',
-                        paint: {
-                            'background-color': '#17151f'
-                        }
+                sources: {
+                    openmaptiles: {
+                        type: 'vector',
+                        tiles: [
+                            'http://127.0.0.1:8766/tiles/{z}/{x}/{y}.pbf'
+                        ],
+                        minzoom: 0,
+                        maxzoom: 14,
+                        bounds: [140.95741, -39.23224, 150.46825, -33.97931]
                     }
-                ]
+                },
+                layers: [
+                {
+                    id: 'background',
+                    type: 'background',
+                    paint: {
+                        'background-color': '#17151f'
+                    }
+                },
+                {
+                    id: 'water',
+                    type: 'fill',
+                    source: 'openmaptiles',
+                    'source-layer': 'water',
+                    paint: {
+                        'fill-color': '#252d42'
+                    }
+                },
+                {
+                    id: 'landcover',
+                    type: 'fill',
+                    source: 'openmaptiles',
+                    'source-layer': 'landcover',
+                    paint: {
+                        'fill-color': '#202b2a'
+                    }
+                },
+                {
+                    id: 'landuse',
+                    type: 'fill',
+                    source: 'openmaptiles',
+                    'source-layer': 'landuse',
+                    paint: {
+                        'fill-color': '#252a2c'
+                    }
+                },
+                {
+                    id: 'park',
+                    type: 'fill',
+                    source: 'openmaptiles',
+                    'source-layer': 'park',
+                    paint: {
+                        'fill-color': '#26352e'
+                    }
+                }
+            ],
             },
             center: [145.0, -37.8],
             zoom: 7
+        });
+        console.log('[Checkpoint 2] Map instance created');
+
+        map.on('error', event => {
+            console.error('[MapLibre error]', event.error);
+        });
+        map.on('load', () => {
+            console.log('[MapLibre] Map loaded successfully');
         });
 
         map.addControl(new maplibregl.NavigationControl());
