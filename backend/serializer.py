@@ -1,12 +1,15 @@
 from datetime import UTC, datetime
 
 
-def build_payload(result):
+def build_payload(result, gtfs_data):
     trains = []
 
     for train in result.trains:
         if not train.should_display:
             continue
+
+        route = gtfs_data[train.operator]["routes"].get(train.route_id, {})
+        colour = "#" + (route.get("route_color") or "888888")
 
         trains.append(
             {
@@ -14,6 +17,7 @@ def build_payload(result):
                 "operator": train.operator,
                 "trip_id": train.trip_id,
                 "route_id": train.route_id,
+                "colour": colour,
                 "latitude": train.latitude,
                 "longitude": train.longitude,
                 "bearing": train.bearing,

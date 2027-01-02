@@ -8,8 +8,11 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 class TrainDataHandler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        if path.split("?", 1)[0] == "/trains.json":
+        requested_path = path.split("?", 1)[0]
+
+        if requested_path == "/trains.json" or requested_path.startswith("/geojson/"):
             self.directory = str(DATA_DIR)
+        
         else:
             self.directory = str(FRONTEND_DIR)
 

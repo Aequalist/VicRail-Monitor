@@ -7,8 +7,8 @@ from backend.serializer import build_payload
 OUTPUT_PATH = Path("data/trains.json")
 
 
-def write_output(result):
-    payload = build_payload(result)
+def write_output(result, gtfs_data):
+    payload = build_payload(result, gtfs_data)
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 

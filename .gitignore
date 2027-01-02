@@ -23,6 +23,7 @@ data/gtfs/
 
 # train data
 data/trains.json
+data/geojson
 
 # Generated geometry cache
 data/cache/

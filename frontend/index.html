@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VicRail monitor</title>
@@ -8,6 +9,7 @@
     <link rel="stylesheet" href="./node_modules/maplibre-gl/dist/maplibre-gl.css">
 
     <style>
+
         html, body, #map {
             width: 100%;
             height: 100%;
@@ -16,19 +18,63 @@
             overflow: hidden;
             background: #17151f;
         }
+
+        #layer-panel {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 10;
+            padding: 12px;
+            background: rgba(23, 21, 31, 0.95);
+            color: white;
+            border: 1px solid #454252;
+            border-radius: 8px;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #layer-panel label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
     </style>
 </head>
 <body>
     <div id="map"></div>
+    <div id="layer-panel">
+        <strong>Map layers</strong>
+
+        <label>
+            <input type="checkbox" id="toggle-metro" checked>
+            Metro network
+        </label>
+
+        <label>
+            <input type="checkbox" id="toggle-vline" checked>
+            V/Line network
+        </label>
+
+        <label>
+            <input type="checkbox" id="toggle-trains" checked>
+            Live trains
+        </label>
+    </div>
     <script>
+
         fetch('./node_modules/maplibre-gl/dist/maplibre-gl.mjs')
             .then(response => {
                 console.log('[Module test] HTTP:', response.status);
                 console.log('[Module test] Content-Type;', response.headers.get('content-type'));
             })
             .catch(error => console.error('[Module test] Failed:', error));
+
     </script>
     <script type="module">
+
         window.addEventListener('error', event => {
             console.error('[Browser error]', event.message, event.filename, event.lineno);
         });
@@ -54,7 +100,22 @@
                         minzoom: 0,
                         maxzoom: 14,
                         bounds: [140.95741, -39.23224, 150.46825, -33.97931]
-                    }
+                    },
+                    metro: {
+                        type: 'geojson',
+                        data: '/geojson/metro_80.geojson'
+                    },
+                    vline: {
+                        type: 'geojson',
+                        data: '/geojson/vline_80.geojson'
+                    },
+                    trains: {
+                        type: 'geojson',
+                        data: {
+                            type: 'FeatureCollection',
+                            features: []
+                        }
+                    },
                 },
                 layers: [
                 {
@@ -80,7 +141,7 @@
                     'source-layer': 'landcover',
                     paint: {
                         'fill-color': '#202b2a'
-                    }
+                    }   
                 },
                 {
                     id: 'landuse',
@@ -98,10 +159,41 @@
                     'source-layer': 'park',
                     paint: {
                         'fill-color': '#26352e'
+                    }      
+                },
+                {
+                    id: 'vline-network',
+                    type: 'line',
+                    source: 'vline',
+                    paint: {
+                        'line-color': ['get', 'colour'],
+                        'line-width': 1.5,
+                        'line-opacity': 0.9
                     }
-                }
+                },
+                {
+                    id: 'metro-network',
+                    type: 'line',
+                    source: 'metro',
+                     paint: {
+                        'line-color': ['get', 'colour'],
+                        'line-width': 1.5,
+                        'line-opacity': 0.9
+                    }
+                },
+                {
+                    id: 'train-markers',
+                    type: 'circle',
+                    source: 'trains',
+                    paint: {
+                        'circle-radius': 5,
+                        'circle-color': ['get', 'colour'],
+                        'circle-stroke-color': '#ffffff',
+                        'circle-stroke-width': 1
+                    }
+                },
             ],
-            },
+        },
             center: [145.0, -37.8],
             zoom: 7
         });
@@ -114,7 +206,54 @@
             console.log('[MapLibre] Map loaded successfully');
         });
 
+        async function updateTrains() {
+            try {
+                const response = await fetch('/trains.json');
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                const features = data.trains.map(train => ({
+                    type: 'Feature',
+                    properties: {
+                        vehicle_id: train.vehicle_id,
+                        operator: train.operator,
+                        bearing: train.bearing,
+                        status: train.status,
+                        age_seconds: train.age_seconds,
+                        colour: train.colour
+                    },
+                    geometry: {
+                        type: 'Point',
+                        coordinates: [
+                            train.longitude,
+                            train.latitude
+                        ]
+                    }
+                }));
+
+                map.getSource('trains').setData({
+                    type: 'FeatureCollection',
+                    features
+                });
+
+                console.log(`[Trains] Updated ${features.length} vehicles`);
+
+            } catch (error) {
+                console.error('[Trains] Update failed:', error);
+            }
+        }
+
+        map.on('load', () => {
+            updateTrains();
+            setInterval(updateTrains, 15000);
+        });
+
         map.addControl(new maplibregl.NavigationControl());
+
     </script>
 </body>
 </html>

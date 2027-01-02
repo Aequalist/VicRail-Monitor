@@ -18,6 +18,12 @@ TRANSFORMER = Transformer.from_crs(
     always_xy=True,
 )
 
+INVERSE_TRANSFORMER = Transformer.from_crs(
+    "EPSG:3857",
+    "EPSG:4326",
+    always_xy=True,
+)
+
 def get_colour(route):
     return "#" + route.get("route_color", "888888")
 
@@ -157,3 +163,39 @@ def load_network_geometry(data):
         network[operator] = colour_segments
 
     return network
+
+def export_network_geojson(network):
+    geojson = {}
+
+    for operator, colour_segments in network.items():
+        geojson[operator] = {}
+
+        for tolerance, colour_groups in colour_segments.items():
+            features = []
+
+            for colour, segments in colour_groups.items():
+                for segment in segments:
+                    coordinates = [
+                        list(INVERSE_TRANSFORMER.transform(x, y))
+                        for x,y in segment
+                    ]
+
+                    features.append({
+                        "type": "Feature",
+                        "properties": {
+                            "operator": operator,
+                            "colour": colour,
+                            "tolerance": tolerance,
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": coordinates,
+                        },
+                    })
+
+            geojson[operator][tolerance] = {
+                    "type": "FeatureCollection",
+                    "features": features,
+            }
+
+    return geojson

@@ -4,6 +4,7 @@ import time
 from backend.output import write_output
 from backend.server import start_http_server
 from backend.service import get_all_trains
+from backend.gtfs import load_gtfs
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ def main():
     logger.info("VicRail Monitor starting...")
     server = start_http_server()
     logger.info("Local data server running at http://127.0.0.1:8765")
+    gtfs_data = load_gtfs()
 
     try:
         while True:
@@ -28,7 +30,7 @@ def main():
 
             try:
                 result = get_all_trains()
-                payload = write_output(result)
+                payload = write_output(result, gtfs_data)
 
                 logger.info(
                     "Updated %d trains | Metro: %s | V/Line: %s",
