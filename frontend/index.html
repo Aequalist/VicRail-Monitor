@@ -254,6 +254,22 @@
 
         map.addControl(new maplibregl.NavigationControl());
 
+        function setupLayerToggle(checkboxId, layerId) {
+            const checkbox = document.getElementById(checkboxId);
+
+            checkbox.addEventListener('change', () => {
+                map.setLayoutProperty(
+                    layerId,
+                    'visibility',
+                    checkbox.checked ? 'visible' : 'none'
+                );
+            });
+        }
+
+        setupLayerToggle('toggle-metro', 'metro-network');
+        setupLayerToggle('toggle-vline', 'vline-network');
+        setupLayerToggle('toggle-trains', 'train-markers');
+
     </script>
 </body>
 </html>
