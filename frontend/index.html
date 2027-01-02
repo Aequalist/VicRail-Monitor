@@ -48,6 +48,28 @@
             border: 1px solid #454252;
             border-radius: 4px;
         }
+
+        .maplibregl-popup-content {
+            background: #17151f;
+            color: #e8e6f0;
+            padding: 8px 12px;
+            border: 1px solid #454252;
+            border-radius: 6px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+            font-family: sans-serif;
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        .maplibregl-popup-tip {
+            border-top-color: #17151f;
+            border-bottom-color: #17151f;
+        }
+
+        .train-popup strong {
+            font-size: 12px;
+            color: white;
+        }
         
     </style>
 </head>
@@ -223,6 +245,39 @@
             console.log('[MapLibre] Map loaded successfully');
         });
 
+        const trainPopup = new maplibregl.Popup({
+            closeButton: false,
+            closeOnClick: false
+        });
+
+        map.on('mouseenter', 'train-markers', () => {
+            map.getCanvas().style.cursor = 'pointer';
+        });
+
+        map.on('mouseleave', 'train-markers', () => {
+            map.getCanvas().style.curos = '';
+            trainPopup.remove();
+        });
+
+        map.on('mousemove', 'train-markers', event => {
+            const train = event.features[0].properties;
+
+            trainPopup
+                .setLngLat(event.lngLat)
+                .setHTML(`
+                    <div class="train-popup">
+                        <strong>${train.vehicle_id}</strong><br>
+                        <div>Operator: ${train.operator}</div>
+                        <div>Route: ${train.route_id}</div>
+                        <div>From: ${train.origin}</div>
+                        <div>To: ${train.destination}</div>
+                        <div>Status: ${train.status}</div>
+                        <div>Updated: ${Math.round(train.age_seconds)}s ago</div>
+                    </div>
+                `)
+                .addTo(map);
+        });
+        
         async function updateTrains() {
             try {
                 const response = await fetch('/trains.json');
@@ -238,6 +293,9 @@
                     properties: {
                         vehicle_id: train.vehicle_id,
                         operator: train.operator,
+                        route_id: train.route_id,
+                        origin: train.origin,
+                        destination: train.destination,
                         bearing: train.bearing,
                         status: train.status,
                         age_seconds: train.age_seconds,
