@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./node_modules/maplibre-gl/dist/maplibre-gl.css">
 
     <style>
-
+    
         html, body, #map {
             width: 100%;
             height: 100%;
@@ -41,30 +41,45 @@
             gap: 6px;
         }
 
+        #basemap-select {
+            padding: 5px;
+            background: #252333;
+            color: white;
+            border: 1px solid #454252;
+            border-radius: 4px;
+        }
+        
     </style>
 </head>
 <body>
     <div id="map"></div>
     <div id="layer-panel">
         <strong>Map layers</strong>
-
+        
+        <label for="basemap-select">Basemap</label>
+        <select id="basemap-select">
+            <option value="dark" selected>Dark</option>
+            <option value="light">Light</option>
+            <option value="network">Network only</option>
+        </select>
+        
         <label>
             <input type="checkbox" id="toggle-metro" checked>
             Metro network
         </label>
-
+        
         <label>
             <input type="checkbox" id="toggle-vline" checked>
             V/Line network
         </label>
-
+        
         <label>
             <input type="checkbox" id="toggle-trains" checked>
             Live trains
         </label>
     </div>
     <script>
-
+        
         fetch('./node_modules/maplibre-gl/dist/maplibre-gl.mjs')
             .then(response => {
                 console.log('[Module test] HTTP:', response.status);
@@ -74,7 +89,7 @@
 
     </script>
     <script type="module">
-
+        
         window.addEventListener('error', event => {
             console.error('[Browser error]', event.message, event.filename, event.lineno);
         });
@@ -86,9 +101,11 @@
         maplibregl.setWorkerUrl(
             './node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'
         );
-
+        
         const map = new maplibregl.Map({
             container: 'map',
+            minZoom: 7,
+            maxZoom: 20,
             style: {
                 version: 8,
                 sources: {
@@ -269,7 +286,53 @@
         setupLayerToggle('toggle-metro', 'metro-network');
         setupLayerToggle('toggle-vline', 'vline-network');
         setupLayerToggle('toggle-trains', 'train-markers');
+        
+        const basemapSelect = document.getElementById('basemap-select');
 
+        const basemapLayers = [
+            'background',
+            'water',
+            'landcover',
+            'landuse',
+            'park'
+        ];
+
+        const basemapStyles = {
+            dark: {
+                background: '#17151f',
+                water: '#252d42',
+                landcover: '#202b2a',
+                landuse: '#252a2c',
+                park: '#26352e'
+            },
+            light: {
+                background: '#f2f0eb',
+                water: '#a9cfe0',
+                landcover: '#e8e5dc',
+                landuse: '#e2dfd5',
+                park: '#c5d9bd'
+            }
+        };
+
+        basemapSelect.addEventListener('change', () => {
+            const selected = basemapSelect.value;
+
+            if (selected == 'network') {
+                basemapLayers.forEach(layerId => {
+                    map.setLayoutProperty(layerId, 'visibility', 'none');
+                });
+                return;
+            }
+
+            basemapLayers.forEach(layerId => {
+            map.setLayoutProperty(layerId, 'visibility', 'visible');
+            map.setPaintProperty(
+                layerId,
+                layerId == 'background' ? 'background-color' : 'fill-color',
+                basemapStyles[selected][layerId]
+            );
+        });
+    });
     </script>
 </body>
 </html>
