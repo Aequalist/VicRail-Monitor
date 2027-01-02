@@ -1,189 +1,37 @@
-import csv
 import json
-import pickle
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from time import perf_counter
 
 import matplotlib.pyplot as plt
 import mplcursors
 from matplotlib.animation import FuncAnimation
 from matplotlib.collections import LineCollection
-from pyproj import Transformer
-from shapely.geometry import LineString
 
 from backend.gtfs import load_gtfs
+from backend.network import (
+    ROOT,
+    SIMPLIFY_TOLERANCES,
+    TRANSFORMER,
+    get_colour,
+    load_network_geometry,
+)
 from backend.tiles import draw_tiles, load_tiles
 
 plt.rcParams["path.simplify"] = True
 plt.rcParams["path.simplify_threshold"] = 0.8
 
-SIMPLIFY_TOLERANCES = (80.0, 20.0, 2.0)
-
-
-ROOT = Path(__file__).resolve().parent.parent
-GTFS_DIR = ROOT / "data" / "gtfs"
-CACHE_DIR = ROOT / "data" / "cache"
-
-
-TRANSFORMER = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
-
-
-def get_colour(route):
-    colour = route.get("route_color", "")
-    return f"#{colour}" if colour else "#888888"
-
-
-def get_cache_path(operator):
-    return CACHE_DIR / f"{operator}_shapes.pkl"
-
 
 def draw_network(ax, data):
+    network = load_network_geometry(data)
     collections = {tolerance: [] for tolerance in SIMPLIFY_TOLERANCES}
 
-    for operator in ("vline", "metro"):
-        print(f"Loading {operator} geometry...")
-
-        path = GTFS_DIR / operator / "shapes.txt"
-        cache_path = get_cache_path(operator)
-
-        # Check if source GTFS files changed
-        source_files = [
-            path,
-            GTFS_DIR / operator / "routes.txt",
-            GTFS_DIR / operator / "trips.txt",
-        ]
-        source_signature = [
-            ("EPSG:3857", 3, SIMPLIFY_TOLERANCES),
-            *((file.stat().st_mtime_ns, file.stat().st_size) for file in source_files),
-        ]
-
-        # Load cached geometry if valid
+    for operator, colour_segments in network.items():
         start = perf_counter()
 
-        if cache_path.exists():
-            with cache_path.open("rb") as file:
-                cached = pickle.load(file)
-
-            if cached["signature"] == source_signature:
-                colour_segments = cached["colour_segments"]
-                print(f"{operator}: loaded geometry from cache")
-            else:
-                colour_segments = None
-        else:
-            colour_segments = None
-
-        print(f"{operator}: cache loading {perf_counter() - start:.2f}s")
-
-        # Rebuild geometry if cache missing or outdated
-        if colour_segments is None:
-            print(f"{operator}: building geometry cache...")
-
-            # Associating shapes with route ID's
-            shape_routes = {}
-
-            for trip in data[operator]["trips"].values():
-                shape_id = trip["shape_id"]
-                route_id = trip["route_id"]
-
-                if shape_id:
-                    shape_routes.setdefault(shape_id, set()).add(route_id)
-
-            # Group lines by route colour
-            colour_segments = {tolerance: {} for tolerance in SIMPLIFY_TOLERANCES}
-
-            def save_shape(
-                shape_id,
-                coordinates,
-                shape_routes=shape_routes,
-                operator=operator,
-                colour_segments=colour_segments,
-            ):
-                if len(coordinates) < 2:
-                    return
-
-                route_ids = shape_routes.get(shape_id, set())
-                used_colours = set()
-
-                for route_id in route_ids:
-                    route = data[operator]["routes"].get(route_id)
-
-                    if not route:
-                        continue
-
-                    if route.get("route_short_name") == "Replacement Bus":
-                        continue
-
-                    colour = get_colour(route)
-
-                    # Don't draw same geometry twice
-                    if colour in used_colours:
-                        continue
-
-                    used_colours.add(colour)
-
-                    for tolerance in SIMPLIFY_TOLERANCES:
-                        line = LineString(coordinates).simplify(
-                            tolerance,
-                            preserve_topology=False,
-                        )
-
-                        simplified = list(line.coords)
-
-                        if len(simplified) < 2:
-                            continue
-
-                        colour_segments[tolerance].setdefault(colour, []).append(
-                            simplified
-                        )
-
-            with path.open(encoding="utf-8-sig", newline="") as file:
-                reader = csv.DictReader(file)
-
-                current_shape = None
-                points = []
-
-                for row in reader:
-                    shape_id = row["shape_id"]
-
-                    if shape_id != current_shape:
-                        if current_shape is not None:
-                            save_shape(current_shape, points)
-
-                        current_shape = shape_id
-                        points = []
-
-                    longitude = float(row["shape_pt_lon"])
-                    latitude = float(row["shape_pt_lat"])
-                    x, y = TRANSFORMER.transform(longitude, latitude)
-                    points.append((x, y))
-
-                # Draw final shape
-                if current_shape is not None:
-                    save_shape(current_shape, points)
-
-            # Save processed geometry
-            CACHE_DIR.mkdir(parents=True, exist_ok=True)
-
-            with cache_path.open("wb") as file:
-                pickle.dump(
-                    {"signature": source_signature, "colour_segments": colour_segments},
-                    file,
-                    protocol=pickle.HIGHEST_PROTOCOL,
-                )
-
-            print(f"{operator}: cache created")
-
-            print(f"{operator}: geometry ready in {perf_counter() - start:.2f}s")
-
-        # Draw geometry
-        start = perf_counter()
-
-        # Drawing all segments in batches
         for tolerance, colour_groups in colour_segments.items():
             total_segments = sum(
-                    len(segments)
-                    for segments in colour_groups.values()
+                len(segments)
+                for segments in colour_groups.values()
             )
 
             total_points = sum(
@@ -200,23 +48,23 @@ def draw_network(ax, data):
 
             for colour, segments in colour_groups.items():
                 collection = LineCollection(
-                    segments,
-                    colors=[colour],
-                    linewidths=1.5,
-                    zorder=3 if operator == "metro" else 2,
+                        segments,
+                        colors=[colour],
+                        linewidths=1.5,
+                        zorder=3 if operator == "metro" else 2,
                 )
 
                 collection.set_visible(tolerance == 20.0)
 
                 if operator == "metro":
                     print(f"Metro colour: {colour}, segments: {len(segments)}")
+
                 ax.add_collection(collection)
                 collections[tolerance].append(collection)
 
         print(f"{operator}: drawing setup {perf_counter() - start:.2f}s")
 
     return collections
-
 
 def draw_trains(ax, data):
     with (ROOT / "data" / "trains.json").open() as file:
@@ -372,8 +220,8 @@ def main():
     x_max, y_max = TRANSFORMER.transform(145.6, -37.4)
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_min, y_max)
-    tile_style = "dark"
-    tile_image = draw_tiles(ax, zoom=11, style=tile_style)
+    tile_style = None
+    tile_image = None
     ax.set_axis_off()
 
     default_xlim = ax.get_xlim()
@@ -394,6 +242,9 @@ def main():
 
     def refresh_tiles():
         nonlocal tile_future, tile_request_generation
+        
+        if tile_style is None:
+            return
 
         if tile_future is not None:
             tile_future.cancel()
