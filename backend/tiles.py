@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 TILE_CACHE = DATA_DIR / "cache" / "tiles"
 
-TILE_STYLES  = { 
+TILE_STYLES = {
     "light": {
         "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     },
@@ -134,6 +134,7 @@ def tile_bounds(zoom, x, y):
 
     return x_min, x_max, y_min, y_max
 
+
 def load_tiles(xlim, ylim, zoom, style="light"):
     max_tiles = 100
     if len(visible_tiles := get_visible_tiles(xlim, ylim, zoom)) > max_tiles:
@@ -147,30 +148,31 @@ def load_tiles(xlim, ylim, zoom, style="light"):
     min_y = min(y for z, x, y in visible_tiles)
     max_y = max(y for z, x, y in visible_tiles)
 
-    columns = max_x - min_x +1
-    rows = max_y - min_y +1
+    columns = max_x - min_x + 1
+    rows = max_y - min_y + 1
 
     mosaic = Image.new(
-            "RGBA",
-            (columns * TILE_SIZE, rows * TILE_SIZE),
+        "RGBA",
+        (columns * TILE_SIZE, rows * TILE_SIZE),
     )
 
     for z, x, y in visible_tiles:
         tile = get_tile(z, x, y, style)
 
         mosaic.paste(
-                tile,
-                ((x - min_x) * TILE_SIZE, (y - min_y) * TILE_SIZE),
+            tile,
+            ((x - min_x) * TILE_SIZE, (y - min_y) * TILE_SIZE),
         )
 
     extent = (
-            tile_bounds(zoom, min_x, max_y)[0],
-            tile_bounds(zoom, max_x, min_y)[1],
-            tile_bounds(zoom, min_x, max_y)[2],
-            tile_bounds(zoom, min_x, min_y)[3],
+        tile_bounds(zoom, min_x, max_y)[0],
+        tile_bounds(zoom, max_x, min_y)[1],
+        tile_bounds(zoom, min_x, max_y)[2],
+        tile_bounds(zoom, min_x, min_y)[3],
     )
 
     return mosaic, extent
+
 
 def draw_tiles(ax, zoom, style="light"):
     visible_tiles = get_visible_tiles(

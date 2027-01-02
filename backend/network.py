@@ -24,11 +24,14 @@ INVERSE_TRANSFORMER = Transformer.from_crs(
     always_xy=True,
 )
 
+
 def get_colour(route):
     return "#" + route.get("route_color", "888888")
 
+
 def get_cache_path(operator):
     return CACHE_DIR / f"{operator}_shapes.pkl"
+
 
 def load_network_geometry(data):
     network = {}
@@ -55,7 +58,7 @@ def load_network_geometry(data):
         if cache_path.exists():
             with cache_path.open("rb") as file:
                 cached = pickle.load(file)
-            
+
             if cached["signature"] == source_signature:
                 colour_segments = cached["colour_segments"]
                 print(f"{operator}: loaded geometry from cache")
@@ -89,7 +92,7 @@ def load_network_geometry(data):
             ):
                 if len(coordinates) < 2:
                     return
-                
+
                 route_ids = shape_routes.get(shape_id, set())
                 used_colours = set()
 
@@ -121,7 +124,7 @@ def load_network_geometry(data):
                             continue
 
                         colour_segments[tolerance].setdefault(colour, []).append(
-                                simplified
+                            simplified
                         )
 
             with path.open(encoding="utf-8-sig", newline="") as file:
@@ -164,6 +167,7 @@ def load_network_geometry(data):
 
     return network
 
+
 def export_network_geojson(network):
     geojson = {}
 
@@ -176,26 +180,27 @@ def export_network_geojson(network):
             for colour, segments in colour_groups.items():
                 for segment in segments:
                     coordinates = [
-                        list(INVERSE_TRANSFORMER.transform(x, y))
-                        for x,y in segment
+                        list(INVERSE_TRANSFORMER.transform(x, y)) for x, y in segment
                     ]
 
-                    features.append({
-                        "type": "Feature",
-                        "properties": {
-                            "operator": operator,
-                            "colour": colour,
-                            "tolerance": tolerance,
-                        },
-                        "geometry": {
-                            "type": "LineString",
-                            "coordinates": coordinates,
-                        },
-                    })
+                    features.append(
+                        {
+                            "type": "Feature",
+                            "properties": {
+                                "operator": operator,
+                                "colour": colour,
+                                "tolerance": tolerance,
+                            },
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": coordinates,
+                            },
+                        }
+                    )
 
             geojson[operator][tolerance] = {
-                    "type": "FeatureCollection",
-                    "features": features,
+                "type": "FeatureCollection",
+                "features": features,
             }
 
     return geojson

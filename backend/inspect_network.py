@@ -15,7 +15,7 @@ from backend.network import (
     get_colour,
     load_network_geometry,
 )
-from backend.tiles import draw_tiles, load_tiles
+from backend.tiles import load_tiles
 
 plt.rcParams["path.simplify"] = True
 plt.rcParams["path.simplify_threshold"] = 0.8
@@ -29,10 +29,7 @@ def draw_network(ax, data):
         start = perf_counter()
 
         for tolerance, colour_groups in colour_segments.items():
-            total_segments = sum(
-                len(segments)
-                for segments in colour_groups.values()
-            )
+            total_segments = sum(len(segments) for segments in colour_groups.values())
 
             total_points = sum(
                 len(segment)
@@ -48,10 +45,10 @@ def draw_network(ax, data):
 
             for colour, segments in colour_groups.items():
                 collection = LineCollection(
-                        segments,
-                        colors=[colour],
-                        linewidths=1.5,
-                        zorder=3 if operator == "metro" else 2,
+                    segments,
+                    colors=[colour],
+                    linewidths=1.5,
+                    zorder=3 if operator == "metro" else 2,
                 )
 
                 collection.set_visible(tolerance == 20.0)
@@ -65,6 +62,7 @@ def draw_network(ax, data):
         print(f"{operator}: drawing setup {perf_counter() - start:.2f}s")
 
     return collections
+
 
 def draw_trains(ax, data):
     with (ROOT / "data" / "trains.json").open() as file:
@@ -234,7 +232,7 @@ def main():
         "ylim": None,
         "last_draw": 0,
     }
-    
+
     tile_executor = ThreadPoolExecutor(max_workers=1)
     tile_future = None
     tile_generation = 0
@@ -242,7 +240,7 @@ def main():
 
     def refresh_tiles():
         nonlocal tile_future, tile_request_generation
-        
+
         if tile_style is None:
             return
 
@@ -276,11 +274,11 @@ def main():
         print("Loading tiles for viewport:", xlim, ylim)
 
         tile_future = tile_executor.submit(
-                load_tiles,
-                xlim,
-                ylim,
-                tile_zoom,
-                tile_style,
+            load_tiles,
+            xlim,
+            ylim,
+            tile_zoom,
+            tile_style,
         )
 
         tile_poll_timer.start()
@@ -297,7 +295,7 @@ def main():
 
         try:
             result = future.result()
-        except Exception as error: # noqa: BLE001
+        except Exception as error:  # noqa: BLE001
             print(f"Tile loading failed: {error}")
             return
 
@@ -308,10 +306,10 @@ def main():
         print(f"Tiles loaded: {mosaic.size[0]}x{mosaic.size[1]} pixels")
 
         new_image = ax.imshow(
-                mosaic,
-                extent=extent,
-                origin="upper",
-                zorder=0,
+            mosaic,
+            extent=extent,
+            origin="upper",
+            zorder=0,
         )
 
         if tile_image is not None:
@@ -350,8 +348,8 @@ def main():
         max_width = 800_000
 
         factor = min(
-                max(factor, min_width / current_width),
-                max_width / current_width,
+            max(factor, min_width / current_width),
+            max_width / current_width,
         )
 
         x = event.xdata
@@ -419,13 +417,13 @@ def main():
         scale_y = (pan["ylim"][1] - pan["ylim"][0]) / bbox.height
 
         ax.set_xlim(
-                pan["xlim"][0] - dx * scale_x,
-                pan["xlim"][1] - dx * scale_x,
+            pan["xlim"][0] - dx * scale_x,
+            pan["xlim"][1] - dx * scale_x,
         )
 
         ax.set_ylim(
-                pan["ylim"][0] - dy * scale_y,
-                pan["ylim"][1] - dy * scale_y,
+            pan["ylim"][0] - dy * scale_y,
+            pan["ylim"][1] - dy * scale_y,
         )
 
         now = perf_counter()
