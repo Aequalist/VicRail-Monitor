@@ -1,10 +1,10 @@
 import logging
 import time
 
+from backend.gtfs import load_gtfs
 from backend.output import write_output
 from backend.server import start_http_server
 from backend.service import get_all_trains
-from backend.gtfs import load_gtfs
 
 logger = logging.getLogger(__name__)
 

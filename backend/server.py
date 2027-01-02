@@ -6,13 +6,27 @@ from threading import Thread
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
+FONTS_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "vendor"
+    / "tileserver-gl"
+    / "node_modules"
+    / "tileserver-gl-styles"
+    / "fonts"
+)
+
+
 class TrainDataHandler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         requested_path = path.split("?", 1)[0]
 
         if requested_path == "/trains.json" or requested_path.startswith("/geojson/"):
             self.directory = str(DATA_DIR)
-        
+
+        elif requested_path.startswith("/fonts/"):
+            self.directory = str(FONTS_DIR)
+            path = requested_path[len("/fonts") :]
+
         else:
             self.directory = str(FRONTEND_DIR)
 

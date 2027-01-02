@@ -1,10 +1,8 @@
-import gzip
 import json
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-
 
 ROOT = Path(__file__).resolve().parent.parent
 MBTILES = ROOT / "data" / "maps" / "victoria.mbtiles"
@@ -45,9 +43,7 @@ class TileHandler(BaseHTTPRequestHandler):
             "center": [float(x) for x in metadata["center"].split(",")],
             "minzoom": int(metadata["minzoom"]),
             "maxzoom": int(metadata["maxzoom"]),
-            "tiles": [
-                f"http://{HOST}:{PORT}/tiles/{{z}}/{{x}}/{{y}}.pbf"
-            ],
+            "tiles": [f"http://{HOST}:{PORT}/tiles/{{z}}/{{x}}/{{y}}.pbf"],
             "vector_layers": json.loads(metadata["json"])["vector_layers"],
         }
 
@@ -83,7 +79,7 @@ class TileHandler(BaseHTTPRequestHandler):
 
         with sqlite3.connect(MBTILES) as db:
             row = db.execute(
-                    """
+                """
                     SELECT d.tile_data
                     FROM tiles_shallow s
                     JOIN tiles_data d USING(tile_data_id)
@@ -91,8 +87,8 @@ class TileHandler(BaseHTTPRequestHandler):
                         AND s.tile_column = ?
                         AND s.tile_row = ?
                     """,
-                    (z, x, tms_y),
-                    ).fetchone()
+                (z, x, tms_y),
+            ).fetchone()
 
             if row is None:
                 self.send_error(404, "Tile not found")
@@ -120,6 +116,7 @@ def main():
 
     print(f"Serving Victoria tiles at http://{HOST}:{PORT}")
     server.serve_forever()
+
 
 if __name__ == "__main__":
     main()

@@ -20,10 +20,7 @@ def load_gtfs():
         stop_times = load_csv(operator, "stop_times.txt")
         stops = load_csv(operator, "stops.txt")
 
-        stop_names = {
-            stop["stop_id"]: stop["stop_name"]
-            for stop in stops
-        }
+        stop_names = {stop["stop_id"]: stop["stop_name"] for stop in stops}
 
         trip_stops = {}
 
@@ -37,10 +34,10 @@ def load_gtfs():
 
             if trip_id not in trip_stops:
                 trip_stops[trip_id] = {
-                        "first_sequence": sequence,
-                        "last_sequence": sequence,
-                        "origin": stop_name,
-                        "destination": stop_name,
+                    "first_sequence": sequence,
+                    "last_sequence": sequence,
+                    "origin": stop_name,
+                    "destination": stop_name,
                 }
                 continue
 
@@ -62,14 +59,13 @@ def load_gtfs():
 
             if not stop_info:
                 continue
-                
+
             suffix = "-".join(trip_id.split("-")[-2:])
             key = (gtfs_trip["route_id"], suffix)
 
-            trip_stop_variants.setdefault(key, set()).add((
-                stop_info["origin"],
-                stop_info["destination"]
-            ))
+            trip_stop_variants.setdefault(key, set()).add(
+                (stop_info["origin"], stop_info["destination"])
+            )
 
         trip_stops_by_route_suffix = {}
 
@@ -79,11 +75,9 @@ def load_gtfs():
 
             origin, destination = next(iter(variants))
 
-            trip_stops_by_route_suffix.setdefault(
-                route_id, {}
-            )[suffix] = {
+            trip_stops_by_route_suffix.setdefault(route_id, {})[suffix] = {
                 "origin": origin,
-                "destination": destination
+                "destination": destination,
             }
 
         data[operator] = {
